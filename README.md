@@ -87,6 +87,7 @@ Connect it after **BEN3 Remove Background** (alpha mode) to remove the fully tra
 |---|---|
 | `mode` | `crop` trims to the subject's bounding box. `crop square` does the same, then makes the result square with the subject centered. |
 | `padding` | Pixels added on every side. Any area beyond the original image is transparent. |
+| `threshold` | Pixels with an alpha at or below this count as transparent (default 0.02, about 5/255). BEN3's soft mask can leave faint, invisible pixels in the background that would otherwise stop the crop. 0 keeps every pixel that is not exactly transparent. |
 | `mask` *(optional)* | Used instead of the alpha channel, for example with RGB output from `color`/`image` mode. |
 
 Outputs: `image` and `mask`, both cropped. In a batch (video frames), every frame uses the same box, which covers the subject in all frames, so the frames keep one size.

@@ -559,6 +559,12 @@ class BEN3Crop:
                     "tooltip": "Pixels added around the subject. Area beyond the original image "
                                "is transparent.",
                 }),
+                "threshold": ("FLOAT", {
+                    "default": 0.02, "min": 0.0, "max": 1.0, "step": 0.001,
+                    "tooltip": "Pixels with an alpha at or below this count as transparent, which "
+                               "ignores the faint, invisible noise BEN3 can leave in the background. "
+                               "0 keeps every pixel that is not exactly transparent.",
+                }),
             },
             "optional": {
                 "mask": ("MASK", {
@@ -576,7 +582,7 @@ class BEN3Crop:
                    "to the box that contains the subject in every frame, so all frames keep the "
                    "same size.")
 
-    def crop(self, image, mode, padding, mask=None):
+    def crop(self, image, mode, padding, threshold, mask=None):
         if mask is None:
             if image.shape[-1] < 4:
                 raise ValueError("[BEN3] The image has no alpha channel. Use background = alpha "
@@ -585,8 +591,7 @@ class BEN3Crop:
         elif mask.dim() == 2:
             mask = mask.unsqueeze(0)
 
-        # Save Image truncates to 8 bits, so anything below 1/255 is saved as fully transparent.
-        visible = (mask >= 1.0 / 255).any(dim=0)
+        visible = (mask > threshold).any(dim=0)
         if not visible.any():
             log.warning("[BEN3] Crop: the image is fully transparent, returning it unchanged.")
             return (image, mask)
