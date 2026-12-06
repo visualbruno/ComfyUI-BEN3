@@ -9,6 +9,7 @@ Nodes
 * Load BEN3 Model               -> BEN3_MODEL
 * BEN3 Remove Background         IMAGE (single image or a batch of video frames) -> IMAGE, MASK
 * BEN3 Remove Video Background   VIDEO -> VIDEO (with alpha or composited, audio kept), IMAGE, MASK
+* BEN3 Crop                      IMAGE (+ optional MASK) -> IMAGE, MASK cropped to the subject
 """
 
 import logging
@@ -46,6 +47,7 @@ PRECISIONS = ["auto", "fp16", "bf16", "fp32"]
 HYPOTHESES = ["auto (classifier)", "hypothesis 1", "hypothesis 2", "hypothesis 3", "average"]
 IMAGE_BACKGROUNDS = ["alpha", "color", "image"]
 VIDEO_BACKGROUNDS = ["alpha", "color", "video/image"]
+CROP_MODES = ["crop", "crop square"]
 
 
 # ---------------------------------------------------------------------------
@@ -530,14 +532,89 @@ class BEN3RemoveVideoBackground:
         return (InputImpl.VideoFromComponents(out_components), frames, masks)
 
 
+def _crop_box(t, y0, y1, x0, x1):
+    """Crop ``[B, H, W, ...]`` to rows y0:y1 and columns x0:x1; parts outside the image are 0."""
+    out = t.new_zeros((t.shape[0], y1 - y0, x1 - x0) + tuple(t.shape[3:]))
+    sy0, sy1 = max(y0, 0), min(y1, t.shape[1])
+    sx0, sx1 = max(x0, 0), min(x1, t.shape[2])
+    out[:, sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = t[:, sy0:sy1, sx0:sx1]
+    return out
+
+
+class BEN3Crop:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "image": ("IMAGE", {
+                    "tooltip": "RGBA image or frames, e.g. from BEN3 Remove Background in alpha mode.",
+                }),
+                "mode": (CROP_MODES, {
+                    "default": "crop",
+                    "tooltip": "crop: trim the fully transparent border. crop square: same, but the "
+                               "result is a square with the subject centered.",
+                }),
+                "padding": ("INT", {
+                    "default": 0, "min": 0, "max": 4096, "step": 1,
+                    "tooltip": "Pixels added around the subject. Area beyond the original image "
+                               "is transparent.",
+                }),
+            },
+            "optional": {
+                "mask": ("MASK", {
+                    "tooltip": "Used instead of the alpha channel, e.g. for RGB images from color "
+                               "or image mode.",
+                }),
+            },
+        }
+
+    RETURN_TYPES = ("IMAGE", "MASK")
+    RETURN_NAMES = ("image", "mask")
+    FUNCTION = "crop"
+    CATEGORY = "BEN3"
+    DESCRIPTION = ("Crops away the fully transparent area around the subject. A batch is cropped "
+                   "to the box that contains the subject in every frame, so all frames keep the "
+                   "same size.")
+
+    def crop(self, image, mode, padding, mask=None):
+        if mask is None:
+            if image.shape[-1] < 4:
+                raise ValueError("[BEN3] The image has no alpha channel. Use background = alpha "
+                                 "or connect a mask.")
+            mask = image[..., 3]
+        elif mask.dim() == 2:
+            mask = mask.unsqueeze(0)
+
+        # Save Image truncates to 8 bits, so anything below 1/255 is saved as fully transparent.
+        visible = (mask >= 1.0 / 255).any(dim=0)
+        if not visible.any():
+            log.warning("[BEN3] Crop: the image is fully transparent, returning it unchanged.")
+            return (image, mask)
+
+        ys = visible.any(dim=1).nonzero()
+        xs = visible.any(dim=0).nonzero()
+        y0, y1 = ys[0].item(), ys[-1].item() + 1
+        x0, x1 = xs[0].item(), xs[-1].item() + 1
+        if mode == "crop square":
+            side = max(y1 - y0, x1 - x0)
+            y0 -= (side - (y1 - y0)) // 2
+            x0 -= (side - (x1 - x0)) // 2
+            y1, x1 = y0 + side, x0 + side
+        y0, x0, y1, x1 = y0 - padding, x0 - padding, y1 + padding, x1 + padding
+
+        return (_crop_box(image, y0, y1, x0, x1), _crop_box(mask, y0, y1, x0, x1))
+
+
 NODE_CLASS_MAPPINGS = {
     "BEN3ModelLoader": BEN3ModelLoader,
     "BEN3RemoveBackground": BEN3RemoveBackground,
     "BEN3RemoveVideoBackground": BEN3RemoveVideoBackground,
+    "BEN3Crop": BEN3Crop,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "BEN3ModelLoader": "Load BEN3 Model",
     "BEN3RemoveBackground": "BEN3 Remove Background",
     "BEN3RemoveVideoBackground": "BEN3 Remove Video Background",
+    "BEN3Crop": "BEN3 Crop",
 }

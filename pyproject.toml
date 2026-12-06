@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-ben3"
 description = "ComfyUI nodes for BEN3 (Background Erase Network): image and video background removal with transparent output, color or image backgrounds."
-version = "1.0.0"
+version = "1.0.1"
 license = { file = "LICENSE" }
 dependencies = ["transformers>=4.56.0", "huggingface_hub>=0.24", "opencv-python>=4.8", "numpy"]
 

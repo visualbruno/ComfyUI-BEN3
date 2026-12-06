@@ -79,6 +79,18 @@ Outputs: `video`, `frames` (RGBA in alpha mode, otherwise the composited RGB fra
 - **Save WEBM** with codec `vp9`, fed the RGBA `frames` output, writes a VP9 WebM with alpha. This path does not keep audio.
 - An `mp4` (H.264) file has no alpha. For mp4 output, use `color` or `video/image` mode.
 
+### BEN3 Crop
+
+Connect it after **BEN3 Remove Background** (alpha mode) to remove the fully transparent area around the subject.
+
+| Input | Description |
+|---|---|
+| `mode` | `crop` trims to the subject's bounding box. `crop square` does the same, then makes the result square with the subject centered. |
+| `padding` | Pixels added on every side. Any area beyond the original image is transparent. |
+| `mask` *(optional)* | Used instead of the alpha channel, for example with RGB output from `color`/`image` mode. |
+
+Outputs: `image` and `mask`, both cropped. In a batch (video frames), every frame uses the same box, which covers the subject in all frames, so the frames keep one size.
+
 ## Example workflow
 
 `example_workflows/ben3_image.json`: Load Image → BEN3 Remove Background → Save Image (transparent PNG) + mask preview.
